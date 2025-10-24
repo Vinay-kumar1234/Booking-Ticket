@@ -2,6 +2,9 @@ package com.travel.controller;
 
 import com.travel.entity.Route;
 import com.travel.service.RouteService;
+import com.travel.service.FlowService;
+import com.travel.service.WeatherService;
+import com.travel.dto.ForecastResponse;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -19,6 +22,12 @@ public class RouteController {
     
     @Autowired
     private RouteService routeService;
+
+    @Autowired
+    private FlowService flowService;
+
+    @Autowired
+    private WeatherService weatherService;
     
     @PostMapping
     public ResponseEntity<?> createRoute(@Valid @RequestBody Route route) {
@@ -107,6 +116,39 @@ public class RouteController {
         try {
             boolean available = routeService.isRouteAvailable(id, seats);
             return ResponseEntity.ok(available);
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @GetMapping("/{id}/forecast")
+    public ResponseEntity<?> getRouteForecast(@PathVariable Long id,
+                                              @RequestParam(name = "date") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
+        try {
+            com.travel.entity.Route route = routeService.getRouteById(id);
+
+            // Flow estimation
+            FlowService.FlowEstimate estimate = flowService.estimateFlow(route, date);
+
+            // Weather lookup: try location = origin first, fallback to destination
+            java.util.Optional<WeatherService.WeatherForecast> wf = weatherService.getWeatherFor(route.getOrigin(), date);
+            if (wf.isEmpty()) wf = weatherService.getWeatherFor(route.getDestination(), date);
+
+            ForecastResponse resp = new ForecastResponse();
+            resp.setRouteId(route.getId());
+            resp.setDate(date);
+            resp.setFlowLevel(estimate.getLevel());
+            resp.setConfirmedBookings(estimate.getConfirmedBookings());
+            resp.setTotalSeats(estimate.getTotalSeats());
+
+            if (wf.isPresent()) {
+                resp.setWeatherSummary(wf.get().getSummary());
+                resp.setTemperatureCelsius(wf.get().getTempCelsius());
+            } else {
+                resp.setWeatherSummary("No weather data available (set weather.api.key in application.properties)");
+            }
+
+            return ResponseEntity.ok(resp);
         } catch (RuntimeException e) {
             return ResponseEntity.notFound().build();
         }

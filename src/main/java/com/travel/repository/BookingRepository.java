@@ -31,6 +31,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     
     @Query("SELECT COUNT(b) FROM Booking b WHERE b.route.id = :routeId AND b.status = 'CONFIRMED'")
     Long countConfirmedBookingsByRoute(@Param("routeId") Long routeId);
+
+    @Query("SELECT COUNT(b) FROM Booking b WHERE b.route.id = :routeId AND b.status = 'CONFIRMED' AND b.bookingDate >= :start AND b.bookingDate <= :end")
+    Long countConfirmedBookingsByRouteAndDateBetween(@Param("routeId") Long routeId,
+                                                     @Param("start") java.time.LocalDateTime start,
+                                                     @Param("end") java.time.LocalDateTime end);
     
     List<Booking> findByStatus(Booking.BookingStatus status);
     
